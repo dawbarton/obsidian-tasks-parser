@@ -210,3 +210,31 @@ def test_urgency_of_dates(symbol, days, expected):  # plugin
 )
 def test_urgency_of_priorities(symbol, expected):  # plugin
     assert parse_line(f"- [ ] thing {symbol}").urgency(DAY) == pytest.approx(expected)
+
+
+# Regressions from an independent review, confirmed against the plugin's parser.
+def test_emoji_inside_tag_is_not_metadata():
+    task = parse_line("- [ ] #a🆔b")
+    assert (task.tags, task.id) == (("#a🆔b",), None)
+
+
+def test_plugin_pass_limit():
+    assert parse_line("- [ ] 📅 2021-06-20" + " #a" * 20).due == DAY
+    assert parse_line("- [ ] 📅 2021-06-20" + " #a" * 21).due is None
+
+
+def test_tab_after_tag():
+    task = parse_line("- [ ] #a\t b")
+    assert task.tags == ("#a",) and task.has_tag("a")
+
+
+def test_invalid_repeated_date_is_reported():
+    task = parse_line("- [ ] thing 📅 2021-06-20 📅 2025-02-30")
+    assert task.due == DAY
+    assert task.problems == ("repeated due: ignored 2025-02-30", "invalid due date: 2025-02-30")
+
+
+@pytest.mark.parametrize("line", ["⛔a" + ",a " * 5000 + "?", "🔁" + " " * 20000 + "?"])
+def test_malformed_fields_do_not_backtrack(line):
+    # With the plugin's own expressions the first of these would never finish.
+    assert parse_line("- [ ] " + line).problems != ()

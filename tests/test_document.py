@@ -114,3 +114,67 @@ def test_parse_file_with_bom_and_bad_bytes(tmp_path):
     file = tmp_path / "a.md"
     file.write_bytes(b"\xef\xbb\xbf- [ ] first\n- [ ] bad \xff\n")
     assert [t.description for t in parse_file(file)] == ["first", "bad \ufffd"]
+
+
+# Regressions from an independent review. Expected results follow the CommonMark
+# specification, and were confirmed with its reference implementation.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("- ```\n  - [ ] no\n  ```\n  - [ ] yes", [(4, "yes")]),
+        ("```\n> ```\n- [ ] no\n```\n- [ ] yes", [(5, "yes")]),
+        ("```\n    ```\n- [ ] no\n```\n- [ ] yes", [(5, "yes")]),
+        ("- a\n\n      - [ ] no", []),
+        ("- a\n\n      ```\n  - [ ] yes", [(4, "yes")]),
+        ("- a\n  > ```\n> - [ ] yes", [(3, "yes")]),
+        ("    > - [ ] no", []),
+        ("    > ```\n> - [ ] yes", [(2, "yes")]),
+        (">\t- [ ] yes", [(1, "yes")]),
+        ("-\tnote\n  ```\n- [ ] no", []),
+        ("<pre>\n- [ ] no\n</pre>\n- [ ] yes", [(4, "yes")]),
+        ("<!--\n- [ ] no\n\n- [ ] no\n-->\n- [ ] yes", [(6, "yes")]),
+        ("<div>\n- [ ] no\n\n- [ ] yes", [(4, "yes")]),
+        ("<span>\n- [ ] no\n\n- [ ] yes", [(4, "yes")]),
+        ("text\n<span>\n- [ ] yes", [(3, "yes")]),
+        ("-     [ ] no", []),
+        ("text\n2. [ ] no", []),
+        ("text\n1. [ ] yes", [(2, "yes")]),
+        ("1234567890. [ ] no", []),
+        ("- [ ] a\r- [ ] b", [(1, "a"), (2, "b")]),
+        ("\ufeff- [ ] yes", [(1, "yes")]),
+    ],
+)
+def test_block_structure(text, expected):
+    assert found(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "parent"),
+    [
+        ("- [ ] a\n  > [!note]\n  > - [ ] b", 1),
+        ("- [ ] a\n> quote\n  - [ ] b", None),
+        ("- [ ] a\n***\n  - [ ] b", None),
+        ("- [ ] a\n  ```\n  > - [ ] no\n  ```\n  - [ ] b", 1),
+    ],
+)
+def test_parent_across_blocks(text, parent):
+    a, b = parse_text(text)
+    assert (b.description, b.parent_line) == ("b", parent)
+
+
+def test_quote_and_lazy_text_are_notes():
+    (task,) = parse_text("- [ ] a\nlazy\n  > quoted")
+    assert task.notes == ("lazy", "> quoted")
+
+
+@pytest.mark.parametrize(
+    ("text", "heading"),
+    [
+        ("# old\n#\n- [ ] a", ""),
+        ("# old\n- a\n  # new\n  - [ ] b", "new"),
+        ("Under\nlined\n---\n- [ ] a", "Under lined"),
+        ("# old\n\n---\n- [ ] a", "old"),
+    ],
+)
+def test_headings(text, heading):
+    assert parse_text(text)[-1].heading == heading

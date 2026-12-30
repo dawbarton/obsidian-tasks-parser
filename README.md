@@ -1,7 +1,7 @@
 # obsidian-tasks-parser
 
 > [!IMPORTANT]
-> **This library is AI-generated.** The code, tests, and documentation were written by Claude (Anthropic) using Claude Code, to a design agreed with David A. W. Barton. Its reading of task metadata was compared with the plugin's own parser on about 6,900 real task lines, with no differences found. List nesting has only been checked by the tests in this repository.
+> **This library is AI-generated.** The code, tests, and documentation were written by Claude (Anthropic) using Claude Code, to a design agreed with David A. W. Barton. Its reading of task metadata was compared with the plugin's own parser on about 6,900 real task lines, with no differences found. List nesting and code blocks were compared with the CommonMark reference implementation on random documents, but not with Obsidian itself. The code was also reviewed for bugs by a second AI, OpenAI's Codex.
 
 A small Python library that finds tasks written for the [Obsidian Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) plugin and returns them, with their metadata, as a list. It is meant for scripts that summarise tasks, find overdue ones, or export them. It has no dependencies, does not need Obsidian, and never writes to your notes.
 
@@ -81,7 +81,7 @@ The plugin reads metadata from the end of the line and stops at the first thing 
 - Only the emoji format is read, not the Dataview format (`[due:: 2026-01-31]`).
 - Plugin settings are not read. Statuses other than `[ ]`, `[/]`, `[x]`, and `[-]` count as to-do, and there is no global filter or date taken from the filename.
 - Recurrence rules are returned as text, without validation or calculation of the next date.
-- List nesting follows CommonMark through a small line scanner rather than a full Markdown parser. Underlined (setext) headings are not recognised, and tasks inside `%%` or HTML comments are returned.
+- Document structure follows CommonMark, and Obsidian may differ in unusual cases. As in CommonMark, checkboxes inside code or HTML blocks are not tasks. Those inside Obsidian's `%%` comments are returned.
 
 ## Development
 
