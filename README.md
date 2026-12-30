@@ -1,6 +1,13 @@
 # obsidian-tasks-parser
 
-Read tasks written for the [Obsidian Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) plugin from Python. It has no dependencies, does not need Obsidian, and never writes to your notes.
+> [!IMPORTANT]
+> **This library is AI-generated.** The code, tests, and documentation were written by Claude (Anthropic) using Claude Code, to a design agreed with David A. W. Barton. Its reading of task metadata was compared with the plugin's own parser on about 6,900 real task lines, with no differences found. List nesting has only been checked by the tests in this repository.
+
+A small Python library that finds tasks written for the [Obsidian Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) plugin and returns them, with their metadata, as a list. It is meant for scripts that summarise tasks, find overdue ones, or export them. It has no dependencies, does not need Obsidian, and never writes to your notes.
+
+## Install
+
+Requires Python 3.11 or later.
 
 ```sh
 uv add git+https://github.com/dawbarton/obsidian-tasks-parser
@@ -9,34 +16,61 @@ uv add git+https://github.com/dawbarton/obsidian-tasks-parser
 ## Use
 
 ```python
+import json
+from collections import Counter
 from obsidian_tasks import Priority, parse_vault
 
-tasks = parse_vault("~/notes", glob="tasks*.md")  # list[Task]; glob defaults to "*.md"
+tasks = parse_vault("~/notes", glob="tasks*.md")
 
-overdue = sorted((t for t in tasks if t.is_overdue()), key=lambda t: t.due)
-work = [t for t in tasks if t.is_open and t.has_tag("task/work")]
-urgent = [t for t in tasks if t.is_open and t.priority <= Priority.HIGH]
-broken = [t for t in tasks if t.problems]
-
-for t in overdue:
+# Overdue tasks, oldest first
+for t in sorted((t for t in tasks if t.is_overdue()), key=lambda t: t.due):
     print(f"{t.due}  {t.description}  ({t.path.name}:{t.line})")
+
+# Important open tasks with a given tag
+urgent = [t for t in tasks if t.is_open and t.priority <= Priority.HIGH and t.has_tag("task/work")]
+
+# Open tasks per tag
+print(Counter(tag for t in tasks if t.is_open for tag in t.tags))
+
+# Export as JSON
+print(json.dumps([t.to_dict() for t in tasks], ensure_ascii=False, indent=2))
 ```
 
-`parse_file(path)`, `parse_text(text)`, and `parse_line(line)` do the same for smaller pieces.
+## API
 
-## The `Task` record
-
-| Group | Fields |
+| Function | Returns |
 | --- | --- |
-| Content | `description` (tags kept), `tags`, `priority` |
-| Status | `status`, `status_symbol` |
-| Dates | `due`, `scheduled`, `start`, `created`, `done`, `cancelled` |
-| Other metadata | `recurrence`, `id`, `depends_on`, `on_completion`, `block_link` |
-| Location | `path`, `line`, `heading`, `raw` |
-| Nesting | `notes`, `parent_line` |
-| Diagnostics | `problems` |
+| `parse_vault(root, glob="*.md")` | Tasks from every matching file under `root`, skipping hidden folders |
+| `parse_file(path)` | Tasks from one file |
+| `parse_text(text, path=None)` | Tasks from a string |
+| `parse_line(line)` | One `Task`, or `None` if the line is not a task |
 
-It also has `is_open`, `is_overdue(today)`, `has_tag(tag)`, `urgency(today)`, and `to_dict()`, where `today` is optional. Details are in the docstrings in [`model.py`](src/obsidian_tasks/model.py).
+`Task` is a frozen dataclass:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `description` | `str` | Metadata removed, tags kept |
+| `tags` | `tuple[str, ...]` | Each with its leading `#` |
+| `priority` | `Priority` | `HIGHEST` (0) to `LOWEST` (5); `NONE` ranks between `MEDIUM` and `LOW` |
+| `status` | `Status` | `TODO`, `IN_PROGRESS`, `DONE`, or `CANCELLED` |
+| `status_symbol` | `str` | The character between the brackets |
+| `due`, `scheduled`, `start`, `created`, `done`, `cancelled` | `date \| None` | |
+| `recurrence` | `str \| None` | Rule as written, such as `every week when done` |
+| `id`, `block_link` | `str \| None` | |
+| `depends_on` | `tuple[str, ...]` | IDs of other tasks |
+| `on_completion` | `str \| None` | `keep` or `delete` |
+| `path`, `line`, `heading`, `raw` | | File, line number from 1, nearest heading above, and source line |
+| `notes` | `tuple[str, ...]` | Lines nested under the task |
+| `parent_line` | `int \| None` | Line number of the enclosing task |
+| `problems` | `tuple[str, ...]` | Metadata that could not be read; see below |
+
+| Member | Meaning |
+| --- | --- |
+| `is_open` | Property: neither done nor cancelled |
+| `is_overdue(today=None)` | Open, with a due date before `today` |
+| `has_tag(tag)` | Has the tag or a sub-tag of it, ignoring case |
+| `urgency(today=None)` | The plugin's urgency score; larger is more urgent |
+| `to_dict()` | All fields as JSON-serialisable values |
 
 ## Check `problems`
 
